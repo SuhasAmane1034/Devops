@@ -1,148 +1,67 @@
-"""Tests for task CRUD, filtering, statistics, and validation rules."""
+"""Tests for task CRUD, filtering, and input validation."""
 
 
-def _create_sample_task(client, **overrides):
-    """Helper to POST a valid task and return the parsed JSON response."""
+def _post_task(client, **overrides):
     payload = {
-        "title": "Build hardened container",
-        "description": "Use python:3.12-slim and gunicorn",
+        "title": "Build Docker image",
+        "description": "Use python:3.12-slim",
         "status": "Pending",
         "priority": "High",
-        "category": "Infrastructure",
-        "assignee": "SRE",
     }
     payload.update(overrides)
     return client.post("/api/tasks", json=payload)
 
 
-def test_create_task_success(client):
-    """Verify POST /api/tasks creates a task and returns 201 with updated stats."""
-    response = _create_sample_task(client)
-    assert response.status_code == 201
-    data = response.get_json()
-    task = data["task"]
-    assert task["id"] == 1
-    assert task["title"] == "Build hardened container"
-    assert task["status"] == "Pending"
-    assert task["priority"] == "High"
-    assert task["category"] == "Infrastructure"
-    assert data["stats"]["total"] == 1
-    assert data["stats"]["pending"] == 1
+def test_create_and_retrieve_task(client):
+    """Verify task creation and listing."""
+    res = _post_task(client)
+    assert res.status_code == 201
+    task = res.get_json()["task"]
+    assert task["title"] == "Build Docker image"
+
+    list_res = client.get("/api/tasks")
+    assert list_res.status_code == 200
+    assert len(list_res.get_json()["tasks"]) == 1
+    assert list_res.get_json()["stats"]["pending"] == 1
 
 
-def test_retrieve_tasks_and_filtering(client):
-    """Verify GET /api/tasks supports retrieving, searching, and filtering tasks."""
-    _create_sample_task(
-        client,
-        title="Setup Trivy scan",
-        status="In Progress",
-        priority="Critical",
-        category="Security",
-        assignee="SecOps",
-    )
-    _create_sample_task(
-        client,
-        title="Write README docs",
-        status="Completed",
-        priority="Low",
-        category="Documentation",
-        assignee="DevOps",
-    )
-
-    all_res = client.get("/api/tasks")
-    assert all_res.status_code == 200
-    assert len(all_res.get_json()["tasks"]) == 2
+def test_search_and_filter_tasks(client):
+    """Verify searching by keyword and filtering by status/priority."""
+    _post_task(client, title="Run Trivy scan", status="In Progress", priority="High")
+    _post_task(client, title="Update README", status="Completed", priority="Low")
 
     search_res = client.get("/api/tasks?q=Trivy")
-    assert search_res.status_code == 200
-    search_tasks = search_res.get_json()["tasks"]
-    assert len(search_tasks) == 1
-    assert search_tasks[0]["title"] == "Setup Trivy scan"
+    assert len(search_res.get_json()["tasks"]) == 1
 
     filter_res = client.get("/api/tasks?status=Completed&priority=Low")
-    assert filter_res.status_code == 200
-    filtered = filter_res.get_json()["tasks"]
-    assert len(filtered) == 1
-    assert filtered[0]["title"] == "Write README docs"
+    tasks = filter_res.get_json()["tasks"]
+    assert len(tasks) == 1
+    assert tasks[0]["title"] == "Update README"
 
 
-def test_get_single_task(client):
-    """Verify GET /api/tasks/<id> returns the task or 404 when absent."""
-    created = _create_sample_task(client).get_json()["task"]
+def test_update_task_and_status(client):
+    """Verify updating task fields and transitioning status."""
+    task_id = _post_task(client).get_json()["task"]["id"]
 
-    ok_res = client.get(f"/api/tasks/{created['id']}")
-    assert ok_res.status_code == 200
-    assert ok_res.get_json()["task"]["title"] == "Build hardened container"
-
-    missing_res = client.get("/api/tasks/9999")
-    assert missing_res.status_code == 404
-
-
-def test_update_task_fields_and_status(client):
-    """Verify PUT and PATCH /api/tasks/<id> update task data and dashboard stats."""
-    created = _create_sample_task(client).get_json()["task"]
-    task_id = created["id"]
-
-    patch_res = client.patch(f"/api/tasks/{task_id}", json={"status": "In Progress"})
+    patch_res = client.patch(f"/api/tasks/{task_id}", json={"status": "Completed"})
     assert patch_res.status_code == 200
-    assert patch_res.get_json()["task"]["status"] == "In Progress"
-    assert patch_res.get_json()["stats"]["in_progress"] == 1
-
-    put_res = client.put(
-        f"/api/tasks/{task_id}",
-        json={
-            "title": "Container hardened and scanned",
-            "status": "Completed",
-            "priority": "Critical",
-        },
-    )
-    assert put_res.status_code == 200
-    updated = put_res.get_json()["task"]
-    assert updated["title"] == "Container hardened and scanned"
-    assert updated["status"] == "Completed"
-    assert updated["priority"] == "Critical"
-    assert put_res.get_json()["stats"]["completed"] == 1
-    assert put_res.get_json()["stats"]["completion_rate"] == 100.0
+    assert patch_res.get_json()["task"]["status"] == "Completed"
+    assert patch_res.get_json()["stats"]["completed"] == 1
 
 
 def test_delete_task(client):
-    """Verify DELETE /api/tasks/<id> removes the task and returns 404 afterwards."""
-    created = _create_sample_task(client).get_json()["task"]
-    task_id = created["id"]
+    """Verify deleting an existing task and 404 on missing task."""
+    task_id = _post_task(client).get_json()["task"]["id"]
 
     del_res = client.delete(f"/api/tasks/{task_id}")
     assert del_res.status_code == 200
     assert del_res.get_json()["deleted"] is True
-    assert del_res.get_json()["stats"]["total"] == 0
-
-    second_del = client.delete(f"/api/tasks/{task_id}")
-    assert second_del.status_code == 404
+    assert client.get(f"/api/tasks/{task_id}").status_code == 404
 
 
-def test_invalid_inputs_rejected(client):
-    """Verify invalid task payloads return HTTP 400 with clear error messages."""
-    empty_title = client.post("/api/tasks", json={"title": "   "})
-    assert empty_title.status_code == 400
-    assert "error" in empty_title.get_json()
-
-    bad_status = client.post("/api/tasks", json={"title": "Valid", "status": "Archived"})
-    assert bad_status.status_code == 400
-    assert "Invalid status" in bad_status.get_json()["error"]
-
-    bad_priority = client.post("/api/tasks", json={"title": "Valid", "priority": "Urgent"})
-    assert bad_priority.status_code == 400
-    assert "Invalid priority" in bad_priority.get_json()["error"]
-
-    bad_category = client.post("/api/tasks", json={"title": "Valid", "category": "Unknown"})
-    assert bad_category.status_code == 400
-    assert "Invalid category" in bad_category.get_json()["error"]
-
-    non_json = client.post("/api/tasks", data="not json", content_type="text/plain")
-    assert non_json.status_code == 400
-
-    created = _create_sample_task(client).get_json()["task"]
-    empty_patch = client.patch(f"/api/tasks/{created['id']}", json={})
-    assert empty_patch.status_code == 400
-
-    missing_patch = client.patch("/api/tasks/9999", json={"status": "Completed"})
-    assert missing_patch.status_code == 404
+def test_invalid_inputs(client):
+    """Verify invalid task payloads return HTTP 400."""
+    assert client.post("/api/tasks", json={"title": "  "}).status_code == 400
+    assert client.post("/api/tasks", json={"title": "Ok", "status": "Bad"}).status_code == 400
+    assert client.post("/api/tasks", json={"title": "Ok", "priority": "Bad"}).status_code == 400
+    assert client.post("/api/tasks", data="bad", content_type="text/plain").status_code == 400

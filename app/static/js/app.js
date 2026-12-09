@@ -1,412 +1,229 @@
 (() => {
   'use strict';
 
-  const VALID_STATUSES = ['Pending', 'In Progress', 'Completed'];
-
-  const tasksTbody = document.getElementById('tasks-tbody');
+  const STATUSES = ['Pending', 'In Progress', 'Completed'];
+  const tbody = document.getElementById('tasks-tbody');
+  const banner = document.getElementById('status-banner');
   const filterForm = document.getElementById('filter-form');
-  const filterSearch = document.getElementById('filter-search');
-  const filterStatus = document.getElementById('filter-status');
-  const filterPriority = document.getElementById('filter-priority');
-  const filterCategory = document.getElementById('filter-category');
-  const resetFiltersBtn = document.getElementById('reset-filters-btn');
-  const statusBanner = document.getElementById('status-banner');
+  const searchInput = document.getElementById('filter-search');
+  const statusFilter = document.getElementById('filter-status');
+  const priorityFilter = document.getElementById('filter-priority');
 
   const taskDialog = document.getElementById('task-dialog');
-  const taskDialogTitle = document.getElementById('task-dialog-title');
   const taskForm = document.getElementById('task-form');
-  const taskFormError = document.getElementById('task-form-error');
-  const taskIdInput = document.getElementById('task-id-input');
-  const taskTitleInput = document.getElementById('task-title-input');
-  const taskDescInput = document.getElementById('task-desc-input');
-  const taskStatusInput = document.getElementById('task-status-input');
-  const taskPriorityInput = document.getElementById('task-priority-input');
-  const taskCategoryInput = document.getElementById('task-category-input');
-  const taskAssigneeInput = document.getElementById('task-assignee-input');
-  const saveTaskBtn = document.getElementById('save-task-btn');
+  const formError = document.getElementById('form-error');
+  const dialogTitle = document.getElementById('dialog-title');
+  const taskIdInput = document.getElementById('task-id');
+  const taskTitleInput = document.getElementById('task-title');
+  const taskDescInput = document.getElementById('task-desc');
+  const taskStatusInput = document.getElementById('task-status');
+  const taskPriorityInput = document.getElementById('task-priority');
 
   const deleteDialog = document.getElementById('delete-dialog');
   const deleteTaskName = document.getElementById('delete-task-name');
+  let deleteId = null;
 
-  let pendingDeleteId = null;
-  let searchDebounceTimer = null;
-  let bannerTimer = null;
-
-  // Light-dismiss fallback for browsers without native dialog closedby="any"
-  if (!('closedBy' in HTMLDialogElement.prototype)) {
-    const isOutside = (event, dialog) => {
-      const rect = dialog.getBoundingClientRect();
-      return (
-        event.clientX < rect.left ||
-        event.clientX > rect.right ||
-        event.clientY < rect.top ||
-        event.clientY > rect.bottom
-      );
-    };
-
-    for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
-      let pressedOutside = false;
-      dialog.addEventListener('pointerdown', (e) => {
-        pressedOutside = isOutside(e, dialog);
-      });
-      dialog.addEventListener('pointerup', (e) => {
-        if (pressedOutside && isOutside(e, dialog)) {
-          dialog.close('');
-        }
-      });
-    }
+  function notify(msg) {
+    banner.textContent = msg;
+    banner.hidden = false;
+    setTimeout(() => { banner.hidden = true; }, 3500);
   }
 
-  function showBanner(message, isError = false) {
-    statusBanner.textContent = message;
-    statusBanner.classList.toggle('toast-banner--error', isError);
-    statusBanner.hidden = false;
-    window.clearTimeout(bannerTimer);
-    bannerTimer = window.setTimeout(() => {
-      statusBanner.hidden = true;
-    }, 4500);
-  }
-
-  function updateStatsUI(stats) {
+  function updateStats(stats) {
     if (!stats) return;
     document.getElementById('stat-total').textContent = stats.total;
     document.getElementById('stat-completed').textContent = stats.completed;
     document.getElementById('stat-in-progress').textContent = stats.in_progress;
     document.getElementById('stat-pending').textContent = stats.pending;
-    document.getElementById('stat-rate').textContent = stats.completion_rate;
-    document.getElementById('progress-label').textContent = `${stats.completion_rate}%`;
-
-    const progressBar = document.getElementById('completion-progress-bar');
-    progressBar.style.width = `${stats.completion_rate}%`;
-    progressBar.parentElement.setAttribute('aria-valuenow', String(stats.completion_rate));
   }
 
-  function statusClass(status) {
-    return `status-${status.toLowerCase().replace(/\s+/g, '-')}`;
-  }
-
-  function renderTasksTable(tasks) {
-    tasksTbody.replaceChildren();
-
-    if (!tasks || tasks.length === 0) {
-      const emptyRow = document.createElement('tr');
-      emptyRow.className = 'empty-row';
+  function renderRows(tasks) {
+    tbody.replaceChildren();
+    if (!tasks.length) {
+      const tr = document.createElement('tr');
       const td = document.createElement('td');
-      td.colSpan = 7;
-      td.className = 'text-center py-4 text-secondary-custom';
-      td.textContent = 'No tasks match your filters. Create a new task to get started.';
-      emptyRow.appendChild(td);
-      tasksTbody.appendChild(emptyRow);
+      td.colSpan = 5;
+      td.className = 'text-center py-4 text-muted-light';
+      td.textContent = 'No tasks found.';
+      tr.appendChild(td);
+      tbody.appendChild(tr);
       return;
     }
 
     for (const task of tasks) {
       const tr = document.createElement('tr');
-      tr.dataset.taskId = String(task.id);
 
-      const idCell = document.createElement('th');
-      idCell.scope = 'row';
-      idCell.className = 'mono-text';
-      idCell.textContent = `#${task.id}`;
+      const th = document.createElement('th');
+      th.scope = 'row';
+      th.className = 'text-info';
+      th.textContent = `#${task.id}`;
 
-      const taskCell = document.createElement('td');
+      const tdTitle = document.createElement('td');
       const titleDiv = document.createElement('div');
-      titleDiv.className = 'task-title';
+      titleDiv.className = 'fw-semibold';
       titleDiv.textContent = task.title;
-      taskCell.appendChild(titleDiv);
+      tdTitle.appendChild(titleDiv);
       if (task.description) {
         const descDiv = document.createElement('div');
-        descDiv.className = 'task-desc';
+        descDiv.className = 'small text-muted-light';
         descDiv.textContent = task.description;
-        taskCell.appendChild(descDiv);
+        tdTitle.appendChild(descDiv);
       }
 
-      const categoryCell = document.createElement('td');
-      const categoryChip = document.createElement('span');
-      categoryChip.className = 'tag-chip';
-      categoryChip.textContent = task.category;
-      categoryCell.appendChild(categoryChip);
+      const tdPriority = document.createElement('td');
+      const badge = document.createElement('span');
+      badge.className = 'badge text-bg-secondary';
+      badge.textContent = task.priority;
+      tdPriority.appendChild(badge);
 
-      const priorityCell = document.createElement('td');
-      const priorityBadge = document.createElement('span');
-      priorityBadge.className = `priority-badge priority-badge--${task.priority.toLowerCase()}`;
-      priorityBadge.textContent = task.priority;
-      priorityCell.appendChild(priorityBadge);
-
-      const statusCell = document.createElement('td');
+      const tdStatus = document.createElement('td');
       const select = document.createElement('select');
-      select.className = `form-select form-select-sm status-inline-select ${statusClass(task.status)}`;
-      select.dataset.taskId = String(task.id);
-      select.setAttribute('aria-label', `Status for task ${task.title}`);
-      for (const st of VALID_STATUSES) {
+      select.className = 'form-select form-select-sm input-dark status-select';
+      select.dataset.id = String(task.id);
+      select.setAttribute('aria-label', `Status for ${task.title}`);
+      for (const s of STATUSES) {
         const opt = document.createElement('option');
-        opt.value = st;
-        opt.textContent = st;
-        opt.selected = st === task.status;
+        opt.value = s;
+        opt.textContent = s;
+        opt.selected = s === task.status;
         select.appendChild(opt);
       }
-      statusCell.appendChild(select);
+      tdStatus.appendChild(select);
 
-      const assigneeCell = document.createElement('td');
-      assigneeCell.className = 'text-secondary-custom';
-      assigneeCell.textContent = task.assignee;
-
-      const actionsCell = document.createElement('td');
-      const actionsWrap = document.createElement('div');
-      actionsWrap.className = 'd-flex gap-2';
+      const tdActions = document.createElement('td');
+      const wrap = document.createElement('div');
+      wrap.className = 'd-flex gap-2';
 
       const editBtn = document.createElement('button');
       editBtn.type = 'button';
-      editBtn.className = 'btn btn-sm btn-outline-info edit-task-btn';
-      editBtn.dataset.taskId = String(task.id);
-      editBtn.setAttribute('aria-label', `Edit task ${task.title}`);
+      editBtn.className = 'btn btn-sm btn-outline-info edit-btn';
+      editBtn.dataset.id = String(task.id);
       editBtn.textContent = 'Edit';
 
-      const deleteBtn = document.createElement('button');
-      deleteBtn.type = 'button';
-      deleteBtn.className = 'btn btn-sm btn-outline-danger delete-task-btn';
-      deleteBtn.dataset.taskId = String(task.id);
-      deleteBtn.dataset.taskTitle = task.title;
-      deleteBtn.setAttribute('aria-label', `Delete task ${task.title}`);
-      deleteBtn.textContent = 'Delete';
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn btn-sm btn-outline-danger delete-btn';
+      delBtn.dataset.id = String(task.id);
+      delBtn.dataset.title = task.title;
+      delBtn.textContent = 'Delete';
 
-      actionsWrap.append(editBtn, deleteBtn);
-      actionsCell.appendChild(actionsWrap);
-
-      tr.append(idCell, taskCell, categoryCell, priorityCell, statusCell, assigneeCell, actionsCell);
-      tasksTbody.appendChild(tr);
+      wrap.append(editBtn, delBtn);
+      tdActions.appendChild(wrap);
+      tr.append(th, tdTitle, tdPriority, tdStatus, tdActions);
+      tbody.appendChild(tr);
     }
   }
 
-  async function fetchTasks() {
+  async function loadTasks() {
     const params = new URLSearchParams({
-      q: filterSearch.value.trim(),
-      status: filterStatus.value,
-      priority: filterPriority.value,
-      category: filterCategory.value,
+      q: searchInput.value.trim(),
+      status: statusFilter.value,
+      priority: priorityFilter.value,
     });
-    try {
-      const response = await fetch(`/api/tasks?${params.toString()}`);
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to load tasks.');
-      }
-      renderTasksTable(data.tasks);
-      updateStatsUI(data.stats);
-    } catch (err) {
-      showBanner(err.message || 'Unable to load tasks.', true);
-    }
+    const res = await fetch(`/api/tasks?${params}`);
+    const data = await res.json();
+    renderRows(data.tasks || []);
+    updateStats(data.stats);
   }
 
-  function openCreateDialog() {
-    taskDialogTitle.textContent = 'Create New Task';
-    saveTaskBtn.textContent = 'Create Task';
+  document.getElementById('new-task-btn').addEventListener('click', () => {
+    dialogTitle.textContent = 'New Task';
     taskForm.reset();
     taskIdInput.value = '';
-    taskStatusInput.value = 'Pending';
     taskPriorityInput.value = 'Medium';
-    taskCategoryInput.value = 'General';
-    taskAssigneeInput.value = 'Unassigned';
-    taskFormError.hidden = true;
+    formError.hidden = true;
     taskDialog.showModal();
-  }
+  });
 
-  async function openEditDialog(taskId) {
-    try {
-      const response = await fetch(`/api/tasks/${taskId}`);
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || 'Task not found.');
-      }
-      const task = data.task;
-      taskDialogTitle.textContent = `Edit Task #${task.id}`;
-      saveTaskBtn.textContent = 'Save Changes';
+  document.getElementById('cancel-dialog-btn').addEventListener('click', () => taskDialog.close(''));
+  taskDialog.addEventListener('close', () => { taskDialog.returnValue = ''; });
+
+  taskForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const title = taskTitleInput.value.trim();
+    if (!title) {
+      formError.textContent = 'Title is required.';
+      formError.hidden = false;
+      taskTitleInput.focus();
+      return;
+    }
+
+    const id = taskIdInput.value;
+    const res = await fetch(id ? `/api/tasks/${id}` : '/api/tasks', {
+      method: id ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title,
+        description: taskDescInput.value.trim(),
+        status: taskStatusInput.value,
+        priority: taskPriorityInput.value,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      formError.textContent = data.error || 'Could not save task.';
+      formError.hidden = false;
+      return;
+    }
+    taskDialog.close('saved');
+    await loadTasks();
+    notify(id ? `Task #${id} updated.` : `Task #${data.task.id} created.`);
+  });
+
+  filterForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    loadTasks();
+  });
+
+  document.getElementById('reset-btn').addEventListener('click', () => {
+    filterForm.reset();
+    loadTasks();
+  });
+
+  tbody.addEventListener('click', async (e) => {
+    const editBtn = e.target.closest('.edit-btn');
+    if (editBtn) {
+      const res = await fetch(`/api/tasks/${editBtn.dataset.id}`);
+      const { task } = await res.json();
+      dialogTitle.textContent = `Edit Task #${task.id}`;
       taskIdInput.value = String(task.id);
       taskTitleInput.value = task.title;
       taskDescInput.value = task.description;
       taskStatusInput.value = task.status;
       taskPriorityInput.value = task.priority;
-      taskCategoryInput.value = task.category;
-      taskAssigneeInput.value = task.assignee;
-      taskFormError.hidden = true;
+      formError.hidden = true;
       taskDialog.showModal();
-    } catch (err) {
-      showBanner(err.message || 'Unable to open task editor.', true);
-    }
-  }
-
-  async function handleTaskSubmit(event) {
-    event.preventDefault();
-    taskFormError.hidden = true;
-
-    const title = taskTitleInput.value.trim();
-    if (!title) {
-      taskFormError.textContent = 'Task title is required.';
-      taskFormError.hidden = false;
-      taskTitleInput.focus();
       return;
     }
 
-    const payload = {
-      title,
-      description: taskDescInput.value.trim(),
-      status: taskStatusInput.value,
-      priority: taskPriorityInput.value,
-      category: taskCategoryInput.value,
-      assignee: taskAssigneeInput.value.trim() || 'Unassigned',
-    };
-
-    const existingId = taskIdInput.value;
-    const isEdit = Boolean(existingId);
-    const url = isEdit ? `/api/tasks/${existingId}` : '/api/tasks';
-    const method = isEdit ? 'PUT' : 'POST';
-
-    saveTaskBtn.disabled = true;
-    try {
-      const response = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to save task.');
-      }
-      taskDialog.close('saved');
-      await fetchTasks();
-      showBanner(isEdit ? `Task #${existingId} updated.` : `Task #${data.task.id} created.`);
-    } catch (err) {
-      taskFormError.textContent = err.message || 'Could not save task.';
-      taskFormError.hidden = false;
-    } finally {
-      saveTaskBtn.disabled = false;
-    }
-  }
-
-  async function handleStatusChange(taskId, newStatus, selectEl) {
-    try {
-      const response = await fetch(`/api/tasks/${taskId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: newStatus }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to update status.');
-      }
-      selectEl.className = `form-select form-select-sm status-inline-select ${statusClass(newStatus)}`;
-      updateStatsUI(data.stats);
-      showBanner(`Task #${taskId} moved to ${newStatus}.`);
-    } catch (err) {
-      showBanner(err.message || 'Status update failed.', true);
-      await fetchTasks();
-    }
-  }
-
-  async function refreshTelemetry() {
-    try {
-      const [healthRes, devopsRes] = await Promise.all([
-        fetch('/api/health'),
-        fetch('/api/devops'),
-      ]);
-      const health = await healthRes.json();
-      const devops = await devopsRes.json();
-
-      const headerBadge = document.getElementById('header-health-badge');
-      const headerText = document.getElementById('header-health-text');
-      const isHealthy = health.status === 'healthy';
-      headerBadge.className = `status-pill ${isHealthy ? 'status-pill--healthy' : 'status-pill--danger'}`;
-      headerText.textContent = isHealthy ? 'System Healthy' : 'Degraded';
-
-      document.getElementById('stat-health').textContent = devops.deployment.container_health;
-      document.getElementById('stat-db-status').textContent =
-        devops.deployment.database_connected ? 'Connected' : 'Disconnected';
-      document.getElementById('git-branch').textContent = devops.git.branch;
-      document.getElementById('git-commit').textContent = devops.git.commit;
-      document.getElementById('git-remote').textContent = devops.git.remote_url;
-      document.getElementById('git-message').textContent = devops.git.last_commit_message;
-      document.getElementById('docker-image').textContent = devops.deployment.docker_image;
-      document.getElementById('docker-health').textContent = devops.deployment.container_health;
-      document.getElementById('docker-runtime').textContent = devops.deployment.runtime;
-      document.getElementById('docker-hostname').textContent = devops.deployment.hostname;
-      document.getElementById('deploy-version').textContent = `v${devops.deployment.version}`;
-      document.getElementById('deploy-env').textContent = devops.deployment.environment;
-      document.getElementById('deploy-uptime').textContent = `${devops.deployment.uptime_seconds}s`;
-
-      showBanner('System health and DevOps telemetry refreshed.');
-    } catch (_err) {
-      showBanner('Failed to refresh DevOps telemetry.', true);
-    }
-  }
-
-  // Event bindings
-  document.getElementById('open-create-task-btn').addEventListener('click', openCreateDialog);
-  document.getElementById('open-create-task-secondary-btn').addEventListener('click', openCreateDialog);
-  document.getElementById('close-task-dialog-btn').addEventListener('click', () => taskDialog.close(''));
-  document.getElementById('cancel-task-dialog-btn').addEventListener('click', () => taskDialog.close(''));
-  document.getElementById('refresh-telemetry-btn').addEventListener('click', refreshTelemetry);
-  taskForm.addEventListener('submit', handleTaskSubmit);
-
-  taskDialog.addEventListener('close', () => {
-    taskDialog.returnValue = '';
-  });
-
-  filterForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    fetchTasks();
-  });
-
-  filterSearch.addEventListener('input', () => {
-    window.clearTimeout(searchDebounceTimer);
-    searchDebounceTimer = window.setTimeout(fetchTasks, 220);
-  });
-
-  resetFiltersBtn.addEventListener('click', () => {
-    filterForm.reset();
-    fetchTasks();
-  });
-
-  tasksTbody.addEventListener('click', (event) => {
-    const editBtn = event.target.closest('.edit-task-btn');
-    if (editBtn) {
-      openEditDialog(editBtn.dataset.taskId);
-      return;
-    }
-    const deleteBtn = event.target.closest('.delete-task-btn');
-    if (deleteBtn) {
-      pendingDeleteId = deleteBtn.dataset.taskId;
-      deleteTaskName.textContent = deleteBtn.dataset.taskTitle || `#${pendingDeleteId}`;
+    const delBtn = e.target.closest('.delete-btn');
+    if (delBtn) {
+      deleteId = delBtn.dataset.id;
+      deleteTaskName.textContent = delBtn.dataset.title || `#${deleteId}`;
       deleteDialog.showModal();
     }
   });
 
-  tasksTbody.addEventListener('change', (event) => {
-    const select = event.target.closest('.status-inline-select');
-    if (select) {
-      handleStatusChange(select.dataset.taskId, select.value, select);
-    }
+  tbody.addEventListener('change', async (e) => {
+    const select = e.target.closest('.status-select');
+    if (!select) return;
+    const res = await fetch(`/api/tasks/${select.dataset.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: select.value }),
+    });
+    const data = await res.json();
+    updateStats(data.stats);
+    notify(`Task #${select.dataset.id} marked ${select.value}.`);
   });
 
   deleteDialog.addEventListener('close', async () => {
-    const action = deleteDialog.returnValue;
+    const choice = deleteDialog.returnValue;
     deleteDialog.returnValue = '';
-    if (action !== 'confirm' || !pendingDeleteId) {
-      pendingDeleteId = null;
-      return;
-    }
-
-    const idToDelete = pendingDeleteId;
-    pendingDeleteId = null;
-    try {
-      const response = await fetch(`/api/tasks/${idToDelete}`, { method: 'DELETE' });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to delete task.');
-      }
-      await fetchTasks();
-      showBanner(`Task #${idToDelete} deleted.`);
-    } catch (err) {
-      showBanner(err.message || 'Unable to delete task.', true);
-    }
+    if (choice !== 'confirm' || !deleteId) return;
+    await fetch(`/api/tasks/${deleteId}`, { method: 'DELETE' });
+    notify(`Task #${deleteId} deleted.`);
+    deleteId = null;
+    await loadTasks();
   });
 })();

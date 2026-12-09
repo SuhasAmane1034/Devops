@@ -3,544 +3,261 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>DevOpsHub | End-to-End CI/CD Automation Platform</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <title>DevOpsHub | CI/CD Automation Platform</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
 </head>
 <body>
-  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
-
-  <header class="topbar">
-    <div class="container-xxl d-flex flex-wrap align-items-center justify-content-between gap-3 py-3">
-      <div class="d-flex align-items-center gap-3">
-        <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 2L2 7l10 5 10-5-10-5z"/>
-            <path d="M2 17l10 5 10-5"/>
-            <path d="M2 12l10 5 10-5"/>
-          </svg>
-        </div>
-        <div>
-          <span class="brand-title">DevOpsHub</span>
-          <span class="brand-subtitle d-block">End-to-End CI/CD Automation Platform</span>
-        </div>
+  <header class="topbar border-bottom">
+    <div class="container py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div>
+        <span class="fw-bold fs-5 text-white">DevOpsHub</span>
+        <span class="text-info small ms-2">v{{ devops.deployment.version }}</span>
       </div>
-
-      <nav aria-label="Primary" class="d-flex flex-wrap align-items-center gap-2">
-        <a class="nav-pill" href="#overview-section">Overview</a>
-        <a class="nav-pill" href="#tasks-section">Tasks</a>
-        <a class="nav-pill" href="#devops-section">CI/CD &amp; Git</a>
-        <a class="nav-pill" href="#deployment-section">Deployment</a>
+      <nav aria-label="Primary" class="d-flex gap-3 small">
+        <a href="#overview" class="nav-link-dark">Overview</a>
+        <a href="#tasks" class="nav-link-dark">Tasks</a>
+        <a href="#devops" class="nav-link-dark">DevOps Info</a>
+        <a href="#deployment" class="nav-link-dark">Deployment</a>
       </nav>
-
-      <div class="d-flex align-items-center gap-2">
-        <span id="header-health-badge" class="status-pill status-pill--{{ 'healthy' if deployment.container_health == 'healthy' else 'danger' }}">
-          <span class="pulse-dot" aria-hidden="true"></span>
-          <span id="header-health-text">{{ 'System Healthy' if deployment.container_health == 'healthy' else 'Degraded' }}</span>
-        </span>
-        <span class="version-chip">v{{ deployment.version }}</span>
-      </div>
+      <span class="badge rounded-pill {{ 'text-bg-success' if devops.deployment.container_health == 'healthy' else 'text-bg-danger' }}">
+        {{ devops.deployment.container_health|upper }}
+      </span>
     </div>
   </header>
 
-  <main id="main-content" tabindex="-1" class="container-xxl py-4">
-    <div class="hero-bar mb-4">
+  <main class="container py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
       <div>
-        <h1 class="page-title mb-1">Operations &amp; Task Control Plane</h1>
-        <p class="page-subtitle mb-0">
-          Manage engineering delivery tasks alongside Git telemetry, GitHub Actions &amp; Jenkins pipeline blueprints, and Docker container health.
-        </p>
+        <h1 class="h3 mb-1">DevOpsHub Control Plane</h1>
+        <p class="text-muted-light mb-0 small">Task management, CI/CD pipeline blueprints, and runtime container health.</p>
       </div>
-      <div class="d-flex flex-wrap gap-2">
-        <button type="button" id="refresh-telemetry-btn" class="btn btn-outline-info btn-action">
-          Refresh Telemetry
-        </button>
-        <button type="button" id="open-create-task-btn" class="btn btn-primary btn-action">
-          + New Task
-        </button>
-      </div>
+      <button type="button" id="new-task-btn" class="btn btn-info fw-semibold">+ New Task</button>
     </div>
 
-    <!-- Live region for screen-reader & visual toast status updates -->
-    <div id="status-banner" class="toast-banner" role="status" aria-live="polite" hidden></div>
+    <div id="status-banner" class="alert alert-info py-2 small" role="status" aria-live="polite" hidden></div>
 
     <!-- A. Overview Dashboard -->
-    <section id="overview-section" class="mb-5" aria-labelledby="overview-heading">
-      <div class="section-header mb-3">
-        <h2 id="overview-heading" class="section-title">A. Overview Dashboard</h2>
-        <span class="section-tag">Real-time SQLite Metrics</span>
-      </div>
-
+    <section id="overview" class="mb-4" aria-labelledby="overview-heading">
+      <h2 id="overview-heading" class="h5 mb-3">A. Overview Dashboard</h2>
       <div class="row g-3">
-        <div class="col-6 col-lg-3 col-xl">
-          <article class="metric-card">
-            <span class="metric-label">Total Tasks</span>
-            <strong id="stat-total" class="metric-value">{{ stats.total }}</strong>
-            <span class="metric-meta">Tracked in SQLite</span>
-          </article>
+        <div class="col-6 col-md">
+          <div class="card card-dark p-3">
+            <span class="small text-muted-light">Total Tasks</span>
+            <strong id="stat-total" class="fs-3">{{ stats.total }}</strong>
+          </div>
         </div>
-        <div class="col-6 col-lg-3 col-xl">
-          <article class="metric-card metric-card--completed">
-            <span class="metric-label">Completed</span>
-            <strong id="stat-completed" class="metric-value">{{ stats.completed }}</strong>
-            <span class="metric-meta"><span id="stat-rate">{{ stats.completion_rate }}</span>% completion</span>
-          </article>
+        <div class="col-6 col-md">
+          <div class="card card-dark p-3">
+            <span class="small text-muted-light">Completed</span>
+            <strong id="stat-completed" class="fs-3 text-success">{{ stats.completed }}</strong>
+          </div>
         </div>
-        <div class="col-6 col-lg-3 col-xl">
-          <article class="metric-card metric-card--progress">
-            <span class="metric-label">In Progress</span>
-            <strong id="stat-in-progress" class="metric-value">{{ stats.in_progress }}</strong>
-            <span class="metric-meta">Active engineering work</span>
-          </article>
+        <div class="col-6 col-md">
+          <div class="card card-dark p-3">
+            <span class="small text-muted-light">In Progress</span>
+            <strong id="stat-in-progress" class="fs-3 text-info">{{ stats.in_progress }}</strong>
+          </div>
         </div>
-        <div class="col-6 col-lg-3 col-xl">
-          <article class="metric-card metric-card--pending">
-            <span class="metric-label">Pending</span>
-            <strong id="stat-pending" class="metric-value">{{ stats.pending }}</strong>
-            <span class="metric-meta">Queued in backlog</span>
-          </article>
+        <div class="col-6 col-md">
+          <div class="card card-dark p-3">
+            <span class="small text-muted-light">Pending</span>
+            <strong id="stat-pending" class="fs-3 text-warning">{{ stats.pending }}</strong>
+          </div>
         </div>
-        <div class="col-12 col-xl-3">
-          <article class="metric-card metric-card--health">
-            <span class="metric-label">Application Health</span>
-            <strong id="stat-health" class="metric-value text-uppercase">
-              {{ deployment.container_health }}
-            </strong>
-            <span class="metric-meta">
-              DB: <span id="stat-db-status">{{ 'Connected' if deployment.database_connected else 'Disconnected' }}</span>
-            </span>
-          </article>
-        </div>
-      </div>
-
-      <div class="panel-card mt-3 p-3">
-        <div class="d-flex justify-content-between align-items-center mb-2">
-          <span class="small text-secondary-custom">Sprint Completion Progress</span>
-          <span id="progress-label" class="mono-text small text-info">{{ stats.completion_rate }}%</span>
-        </div>
-        <div class="progress progress-dark" role="progressbar" aria-label="Task completion progress" aria-valuenow="{{ stats.completion_rate }}" aria-valuemin="0" aria-valuemax="100">
-          <div id="completion-progress-bar" class="progress-bar bg-info" style="width: {{ stats.completion_rate }}%"></div>
+        <div class="col-12 col-md">
+          <div class="card card-dark p-3">
+            <span class="small text-muted-light">App Health</span>
+            <strong class="fs-5 text-uppercase text-success mt-1">{{ devops.deployment.container_health }}</strong>
+          </div>
         </div>
       </div>
     </section>
 
     <!-- B. Task Management -->
-    <section id="tasks-section" class="mb-5" aria-labelledby="tasks-heading">
-      <div class="section-header mb-3">
-        <div>
-          <h2 id="tasks-heading" class="section-title">B. Task Management</h2>
-        </div>
-        <button type="button" id="open-create-task-secondary-btn" class="btn btn-sm btn-primary btn-action">
-          + Add Task
-        </button>
-      </div>
-
-      <div class="panel-card p-3 mb-3">
+    <section id="tasks" class="mb-4" aria-labelledby="tasks-heading">
+      <h2 id="tasks-heading" class="h5 mb-3">B. Task Management</h2>
+      <div class="card card-dark p-3 mb-3">
         <search>
-          <form id="filter-form" class="row g-3 align-items-end">
-            <div class="col-12 col-md-4">
-              <label for="filter-search" class="form-label">Search Tasks</label>
-              <input
-                type="search"
-                id="filter-search"
-                name="q"
-                class="form-control form-control-dark"
-                placeholder="Search title, description, assignee..."
-                autocorrect="off"
-                autocapitalize="none"
-                spellcheck="false"
-              >
+          <form id="filter-form" class="row g-2 align-items-end">
+            <div class="col-12 col-md-5">
+              <label for="filter-search" class="form-label small text-muted-light">Search</label>
+              <input type="search" id="filter-search" class="form-control input-dark" placeholder="Search tasks...">
             </div>
             <div class="col-6 col-md-2">
-              <label for="filter-status" class="form-label">Status</label>
-              <select id="filter-status" name="status" class="form-select form-select-dark">
-                <option value="All">All Statuses</option>
-                {% for st in statuses %}
-                <option value="{{ st }}">{{ st }}</option>
+              <label for="filter-status" class="form-label small text-muted-light">Status</label>
+              <select id="filter-status" class="form-select input-dark">
+                <option value="All">All</option>
+                {% for s in statuses %}
+                <option value="{{ s }}">{{ s }}</option>
                 {% endfor %}
               </select>
             </div>
             <div class="col-6 col-md-2">
-              <label for="filter-priority" class="form-label">Priority</label>
-              <select id="filter-priority" name="priority" class="form-select form-select-dark">
-                <option value="All">All Priorities</option>
-                {% for pr in priorities %}
-                <option value="{{ pr }}">{{ pr }}</option>
+              <label for="filter-priority" class="form-label small text-muted-light">Priority</label>
+              <select id="filter-priority" class="form-select input-dark">
+                <option value="All">All</option>
+                {% for p in priorities %}
+                <option value="{{ p }}">{{ p }}</option>
                 {% endfor %}
               </select>
             </div>
-            <div class="col-6 col-md-2">
-              <label for="filter-category" class="form-label">Category</label>
-              <select id="filter-category" name="category" class="form-select form-select-dark">
-                <option value="All">All Categories</option>
-                {% for cat in categories %}
-                <option value="{{ cat }}">{{ cat }}</option>
-                {% endfor %}
-              </select>
-            </div>
-            <div class="col-6 col-md-2 d-flex gap-2">
-              <button type="submit" class="btn btn-info flex-grow-1 btn-action text-dark fw-semibold">Filter</button>
-              <button type="button" id="reset-filters-btn" class="btn btn-outline-secondary btn-action">Reset</button>
+            <div class="col-12 col-md-3 d-flex gap-2">
+              <button type="submit" class="btn btn-outline-info flex-grow-1">Filter</button>
+              <button type="button" id="reset-btn" class="btn btn-outline-secondary">Reset</button>
             </div>
           </form>
         </search>
       </div>
 
-      <div class="panel-card overflow-hidden">
-        <div tabindex="0" role="region" aria-labelledby="tasks-table-caption" class="table-wrapper">
-          <table id="tasks-table" class="devops-table">
-            <caption id="tasks-table-caption" class="visually-hidden">DevOps engineering task queue</caption>
-            <thead>
-              <tr>
-                <th scope="col">ID</th>
-                <th scope="col">Task</th>
-                <th scope="col">Category</th>
-                <th scope="col">Priority</th>
-                <th scope="col">Status</th>
-                <th scope="col">Assignee</th>
-                <th scope="col">Actions</th>
-              </tr>
-            </thead>
-            <tbody id="tasks-tbody">
-              {% for task in tasks %}
-              <tr data-task-id="{{ task.id }}">
-                <th scope="row" class="mono-text">#{{ task.id }}</th>
-                <td>
-                  <div class="task-title">{{ task.title }}</div>
-                  {% if task.description %}
-                  <div class="task-desc">{{ task.description }}</div>
-                  {% endif %}
-                </td>
-                <td><span class="tag-chip">{{ task.category }}</span></td>
-                <td>
-                  <span class="priority-badge priority-badge--{{ task.priority|lower }}">
-                    {{ task.priority }}
-                  </span>
-                </td>
-                <td>
-                  <select
-                    class="form-select form-select-sm status-inline-select status-{{ task.status|lower|replace(' ', '-') }}"
-                    data-task-id="{{ task.id }}"
-                    aria-label="Status for task {{ task.title }}"
-                  >
-                    {% for st in statuses %}
-                    <option value="{{ st }}" {% if task.status == st %}selected{% endif %}>{{ st }}</option>
-                    {% endfor %}
-                  </select>
-                </td>
-                <td class="text-secondary-custom">{{ task.assignee }}</td>
-                <td>
-                  <div class="d-flex gap-2">
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-outline-info edit-task-btn"
-                      data-task-id="{{ task.id }}"
-                      aria-label="Edit task {{ task.title }}"
-                    >Edit</button>
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-outline-danger delete-task-btn"
-                      data-task-id="{{ task.id }}"
-                      data-task-title="{{ task.title }}"
-                      aria-label="Delete task {{ task.title }}"
-                    >Delete</button>
-                  </div>
-                </td>
-              </tr>
-              {% else %}
-              <tr class="empty-row">
-                <td colspan="7" class="text-center py-4 text-secondary-custom">
-                  No tasks match your filters. Create a new task to get started.
-                </td>
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
+      <div class="card card-dark table-responsive">
+        <table class="table table-dark table-hover align-middle mb-0">
+          <caption class="visually-hidden">DevOpsHub tasks list</caption>
+          <thead>
+            <tr>
+              <th scope="col">ID</th>
+              <th scope="col">Task</th>
+              <th scope="col">Priority</th>
+              <th scope="col">Status</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="tasks-tbody">
+            {% for task in tasks %}
+            <tr>
+              <th scope="row" class="text-info">#{{ task.id }}</th>
+              <td>
+                <div class="fw-semibold">{{ task.title }}</div>
+                {% if task.description %}
+                <div class="small text-muted-light">{{ task.description }}</div>
+                {% endif %}
+              </td>
+              <td><span class="badge text-bg-secondary">{{ task.priority }}</span></td>
+              <td>
+                <select class="form-select form-select-sm input-dark status-select" data-id="{{ task.id }}" aria-label="Status for {{ task.title }}">
+                  {% for s in statuses %}
+                  <option value="{{ s }}" {% if task.status == s %}selected{% endif %}>{{ s }}</option>
+                  {% endfor %}
+                </select>
+              </td>
+              <td>
+                <div class="d-flex gap-2">
+                  <button type="button" class="btn btn-sm btn-outline-info edit-btn" data-id="{{ task.id }}" aria-label="Edit {{ task.title }}">Edit</button>
+                  <button type="button" class="btn btn-sm btn-outline-danger delete-btn" data-id="{{ task.id }}" data-title="{{ task.title }}" aria-label="Delete {{ task.title }}">Delete</button>
+                </div>
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="5" class="text-center py-4 text-muted-light">No tasks found.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
       </div>
     </section>
 
     <!-- C. DevOps Information -->
-    <section id="devops-section" class="mb-5" aria-labelledby="devops-heading">
-      <div class="section-header mb-3">
-        <h2 id="devops-heading" class="section-title">C. DevOps &amp; CI/CD Information</h2>
-        <span id="ci-mode-badge" class="mode-badge">
-          {{ pipelines.status_label }}
-        </span>
+    <section id="devops" class="mb-4" aria-labelledby="devops-heading">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h2 id="devops-heading" class="h5 mb-0">C. DevOps Information</h2>
+        <span class="badge text-bg-warning">Blueprint / Sample Mode</span>
       </div>
-
-      {% if not pipelines.is_live_ci_connected %}
-      <div class="notice-banner mb-3" role="note">
-        <strong>Pipeline Blueprint Notice:</strong>
-        <span id="ci-mode-notice">{{ pipelines.notice }}</span>
-      </div>
-      {% endif %}
-
-      <div class="row g-3 mb-3">
-        <div class="col-12 col-lg-6">
-          <div class="panel-card p-3 h-100">
-            <h3 class="card-heading">Git Repository Metadata</h3>
-            <dl class="kv-grid mb-0">
-              <div>
-                <dt>Repository</dt>
-                <dd id="git-repo" class="mono-text">{{ git_info.repository }}</dd>
-              </div>
-              <div>
-                <dt>Active Branch</dt>
-                <dd id="git-branch" class="mono-text text-info">{{ git_info.branch }}</dd>
-              </div>
-              <div>
-                <dt>HEAD Commit</dt>
-                <dd id="git-commit" class="mono-text">{{ git_info.commit }}</dd>
-              </div>
-              <div>
-                <dt>Remote Origin</dt>
-                <dd id="git-remote" class="mono-text text-truncate">{{ git_info.remote_url }}</dd>
-              </div>
-              <div class="kv-span-2">
-                <dt>Latest Commit Message</dt>
-                <dd id="git-message">{{ git_info.last_commit_message }}</dd>
-              </div>
-            </dl>
-          </div>
-        </div>
-
-        <div class="col-12 col-lg-6">
-          <div class="panel-card p-3 h-100">
-            <h3 class="card-heading">Docker &amp; Container Telemetry</h3>
-            <dl class="kv-grid mb-0">
-              <div>
-                <dt>Docker Image</dt>
-                <dd id="docker-image" class="mono-text text-info">{{ deployment.docker_image }}</dd>
-              </div>
-              <div>
-                <dt>Container Health</dt>
-                <dd id="docker-health" class="mono-text text-uppercase">{{ deployment.container_health }}</dd>
-              </div>
-              <div>
-                <dt>Runtime Mode</dt>
-                <dd id="docker-runtime">{{ deployment.runtime }}</dd>
-              </div>
-              <div>
-                <dt>Python Version</dt>
-                <dd id="docker-python" class="mono-text">{{ deployment.python_version }}</dd>
-              </div>
-              <div class="kv-span-2">
-                <dt>Container / Host ID</dt>
-                <dd id="docker-hostname" class="mono-text">{{ deployment.hostname }}</dd>
-              </div>
-            </dl>
-          </div>
-        </div>
-      </div>
+      <p class="small text-warning mb-3">{{ devops.pipelines.notice }}</p>
 
       <div class="row g-3">
-        <div class="col-12 col-xl-6">
-          <div class="panel-card p-3 h-100">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-              <div>
-                <h3 class="card-heading mb-0">GitHub Actions Pipeline</h3>
-                <span class="mono-text small text-secondary-custom">{{ pipelines.github_actions.workflow_file }}</span>
-              </div>
-              <span class="blueprint-chip">{{ pipelines.github_actions.latest_build_status }}</span>
-            </div>
-            <ol class="pipeline-list" id="github-stages-list">
-              {% for stage in pipelines.github_actions.stages %}
-              <li class="pipeline-stage pipeline-stage--{{ stage.state }}">
-                <span class="stage-index">{{ stage.order }}</span>
-                <div class="stage-body">
-                  <span class="stage-name">{{ stage.name }}</span>
-                  <span class="stage-tool mono-text">{{ stage.tool }}</span>
-                </div>
-                <span class="stage-state">{{ stage.state }}</span>
-              </li>
-              {% endfor %}
-            </ol>
+        <div class="col-12 col-md-4">
+          <div class="card card-dark p-3 h-100">
+            <h3 class="h6 text-info">Git Repository</h3>
+            <p class="small mb-1"><strong>Branch:</strong> <code>{{ devops.git.branch }}</code></p>
+            <p class="small mb-1"><strong>Commit:</strong> <code>{{ devops.git.commit }}</code></p>
+            <p class="small mb-0 text-muted-light">{{ devops.git.message }}</p>
           </div>
         </div>
-
-        <div class="col-12 col-xl-6">
-          <div class="panel-card p-3 h-100">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-              <div>
-                <h3 class="card-heading mb-0">Jenkins Declarative Pipeline</h3>
-                <span class="mono-text small text-secondary-custom">{{ pipelines.jenkins.pipeline_file }}</span>
-              </div>
-              <span class="blueprint-chip">{{ pipelines.jenkins.latest_build_status }}</span>
-            </div>
-            <ol class="pipeline-list" id="jenkins-stages-list">
-              {% for stage in pipelines.jenkins.stages %}
-              <li class="pipeline-stage pipeline-stage--{{ stage.state }}">
-                <span class="stage-index">{{ stage.order }}</span>
-                <div class="stage-body">
-                  <span class="stage-name">{{ stage.name }}</span>
-                  <span class="stage-tool mono-text">{{ stage.tool }}</span>
-                </div>
-                <span class="stage-state">{{ stage.state }}</span>
-              </li>
+        <div class="col-12 col-md-4">
+          <div class="card card-dark p-3 h-100">
+            <h3 class="h6 text-info">GitHub Actions Stages</h3>
+            <ul class="list-unstyled small mb-0 stage-list">
+              {% for stage in devops.pipelines.github_stages %}
+              <li>{{ stage }}</li>
               {% endfor %}
-            </ol>
+            </ul>
+          </div>
+        </div>
+        <div class="col-12 col-md-4">
+          <div class="card card-dark p-3 h-100">
+            <h3 class="h6 text-info">Jenkins Pipeline Stages</h3>
+            <ul class="list-unstyled small mb-0 stage-list">
+              {% for stage in devops.pipelines.jenkins_stages %}
+              <li>{{ stage }}</li>
+              {% endfor %}
+            </ul>
           </div>
         </div>
       </div>
     </section>
 
     <!-- D. Deployment Information -->
-    <section id="deployment-section" class="mb-4" aria-labelledby="deployment-heading">
-      <div class="section-header mb-3">
-        <h2 id="deployment-heading" class="section-title">D. Deployment Information</h2>
-        <span class="section-tag">Runtime Environment</span>
-      </div>
-
-      <div class="panel-card p-3">
-        <dl class="kv-grid kv-grid--4 mb-0">
-          <div>
-            <dt>Application Version</dt>
-            <dd id="deploy-version" class="mono-text text-info">v{{ deployment.version }}</dd>
-          </div>
-          <div>
-            <dt>Current Environment</dt>
-            <dd id="deploy-env" class="mono-text text-uppercase">{{ deployment.environment }}</dd>
-          </div>
-          <div>
-            <dt>Container Status</dt>
-            <dd id="deploy-container">{{ 'Running inside Docker' if deployment.container_detected else 'Running locally (non-container)' }}</dd>
-          </div>
-          <div>
-            <dt>Uptime</dt>
-            <dd id="deploy-uptime" class="mono-text">{{ deployment.uptime_seconds }}s</dd>
-          </div>
-          <div>
-            <dt>Database Engine</dt>
-            <dd class="mono-text">{{ deployment.database_engine }}</dd>
-          </div>
-          <div>
-            <dt>Database File</dt>
-            <dd id="deploy-db-path" class="mono-text text-truncate">{{ deployment.database_path }}</dd>
-          </div>
-          <div>
-            <dt>Started At (UTC)</dt>
-            <dd id="deploy-started" class="mono-text">{{ deployment.started_at }}</dd>
-          </div>
-          <div>
-            <dt>Last Deployed (UTC)</dt>
-            <dd id="deploy-last" class="mono-text">{{ deployment.last_deployed_at }}</dd>
-          </div>
-        </dl>
+    <section id="deployment" aria-labelledby="deployment-heading">
+      <h2 id="deployment-heading" class="h5 mb-3">D. Deployment Information</h2>
+      <div class="card card-dark p-3">
+        <div class="row g-3 small">
+          <div class="col-6 col-md-3"><strong>Version:</strong> v{{ devops.deployment.version }}</div>
+          <div class="col-6 col-md-3"><strong>Environment:</strong> {{ devops.deployment.environment }}</div>
+          <div class="col-6 col-md-3"><strong>Runtime:</strong> {{ devops.deployment.runtime }}</div>
+          <div class="col-6 col-md-3"><strong>Docker Image:</strong> <code>{{ devops.deployment.docker_image }}</code></div>
+        </div>
       </div>
     </section>
   </main>
 
-  <footer class="site-footer py-3">
-    <div class="container-xxl d-flex flex-wrap justify-content-between align-items-center gap-2 small text-secondary-custom">
-      <span>DevOpsHub &mdash; Flask + SQLite + Docker + GitHub Actions + Jenkins + Trivy</span>
-      <span class="mono-text">Health Endpoint: <a href="/api/health" class="link-info">/api/health</a></span>
-    </div>
-  </footer>
+  <dialog id="task-dialog" class="dark-dialog" closedby="any" aria-labelledby="dialog-title">
+    <form id="task-form" class="p-4">
+      <h1 id="dialog-title" class="h5 mb-3">New Task</h1>
+      <input type="hidden" id="task-id">
+      <div id="form-error" class="alert alert-danger py-2 small" role="alert" hidden></div>
 
-  <!-- Create / Edit Task Native Dialog -->
-  <dialog id="task-dialog" class="devops-dialog" closedby="any" aria-labelledby="task-dialog-title">
-    <div class="dialog-header">
-      <h1 id="task-dialog-title" class="dialog-title">Create New Task</h1>
-      <button type="button" id="close-task-dialog-btn" class="btn-close-dialog" aria-label="Close task dialog">&times;</button>
-    </div>
-    <form id="task-form" novalidate>
-      <input type="hidden" id="task-id-input" name="id" value="">
-      <div class="dialog-body">
-        <div id="task-form-error" class="alert alert-danger py-2 px-3 small" role="alert" hidden></div>
-
-        <div class="mb-3">
-          <label for="task-title-input" class="form-label">
-            Task Title <span aria-hidden="true" class="text-danger">*</span>
-          </label>
-          <input
-            type="text"
-            id="task-title-input"
-            name="title"
-            class="form-control form-control-dark"
-            maxlength="150"
-            required
-            autofocus
-            aria-describedby="task-title-hint"
-          >
-          <div id="task-title-hint" class="form-hint">Concise summary (max 150 characters).</div>
+      <div class="mb-3">
+        <label for="task-title" class="form-label small">Title *</label>
+        <input type="text" id="task-title" class="form-control input-dark" maxlength="120" required autofocus>
+      </div>
+      <div class="mb-3">
+        <label for="task-desc" class="form-label small">Description</label>
+        <textarea id="task-desc" rows="2" class="form-control input-dark" maxlength="500"></textarea>
+      </div>
+      <div class="row g-2 mb-3">
+        <div class="col-6">
+          <label for="task-status" class="form-label small">Status</label>
+          <select id="task-status" class="form-select input-dark">
+            {% for s in statuses %}
+            <option value="{{ s }}">{{ s }}</option>
+            {% endfor %}
+          </select>
         </div>
-
-        <div class="mb-3">
-          <label for="task-desc-input" class="form-label">Description</label>
-          <textarea
-            id="task-desc-input"
-            name="description"
-            rows="3"
-            maxlength="1000"
-            class="form-control form-control-dark"
-          ></textarea>
-        </div>
-
-        <div class="row g-3 mb-3">
-          <div class="col-12 col-sm-4">
-            <label for="task-status-input" class="form-label">Status</label>
-            <select id="task-status-input" name="status" class="form-select form-select-dark">
-              {% for st in statuses %}
-              <option value="{{ st }}">{{ st }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="col-12 col-sm-4">
-            <label for="task-priority-input" class="form-label">Priority</label>
-            <select id="task-priority-input" name="priority" class="form-select form-select-dark">
-              {% for pr in priorities %}
-              <option value="{{ pr }}" {% if pr == 'Medium' %}selected{% endif %}>{{ pr }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="col-12 col-sm-4">
-            <label for="task-category-input" class="form-label">Category</label>
-            <select id="task-category-input" name="category" class="form-select form-select-dark">
-              {% for cat in categories %}
-              <option value="{{ cat }}">{{ cat }}</option>
-              {% endfor %}
-            </select>
-          </div>
-        </div>
-
-        <div class="mb-2">
-          <label for="task-assignee-input" class="form-label">Assignee</label>
-          <input
-            type="text"
-            id="task-assignee-input"
-            name="assignee"
-            maxlength="80"
-            class="form-control form-control-dark"
-            value="Unassigned"
-          >
+        <div class="col-6">
+          <label for="task-priority" class="form-label small">Priority</label>
+          <select id="task-priority" class="form-select input-dark">
+            {% for p in priorities %}
+            <option value="{{ p }}" {% if p == 'Medium' %}selected{% endif %}>{{ p }}</option>
+            {% endfor %}
+          </select>
         </div>
       </div>
 
-      <div class="dialog-footer">
-        <button type="button" id="cancel-task-dialog-btn" class="btn btn-outline-secondary btn-action">Cancel</button>
-        <button type="submit" id="save-task-btn" class="btn btn-primary btn-action">Save Task</button>
+      <div class="d-flex justify-content-end gap-2">
+        <button type="button" id="cancel-dialog-btn" class="btn btn-outline-secondary">Cancel</button>
+        <button type="submit" id="save-task-btn" class="btn btn-info fw-semibold">Save</button>
       </div>
     </form>
   </dialog>
 
-  <!-- Delete Confirmation Native Dialog -->
-  <dialog id="delete-dialog" class="devops-dialog devops-dialog--sm" closedby="any" aria-labelledby="delete-dialog-title">
-    <div class="dialog-header">
-      <h1 id="delete-dialog-title" class="dialog-title">Confirm Task Deletion</h1>
-    </div>
-    <form method="dialog" id="delete-dialog-form">
-      <div class="dialog-body">
-        <p class="mb-0 text-secondary-custom">
-          Are you sure you want to delete <strong id="delete-task-name" class="text-light">this task</strong>? This action cannot be undone.
-        </p>
-      </div>
-      <div class="dialog-footer">
-        <button type="submit" value="cancel" class="btn btn-outline-secondary btn-action" autofocus>Cancel</button>
-        <button type="submit" value="confirm" class="btn btn-danger btn-action">Delete Task</button>
+  <dialog id="delete-dialog" class="dark-dialog" closedby="any" aria-labelledby="delete-title">
+    <form method="dialog" class="p-4">
+      <h1 id="delete-title" class="h5 mb-2">Delete Task?</h1>
+      <p class="small text-muted-light mb-3">Delete <strong id="delete-task-name" class="text-white">this task</strong>?</p>
+      <div class="d-flex justify-content-end gap-2">
+        <button type="submit" value="cancel" class="btn btn-outline-secondary" autofocus>Cancel</button>
+        <button type="submit" value="confirm" class="btn btn-danger">Delete</button>
       </div>
     </form>
   </dialog>
